@@ -1,4 +1,4 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { Component, Input, OnInit, HostListener } from '@angular/core';
 import { NavComponent } from '../nav/nav.component';
 import {Routes,RouterLink, RouterOutlet, ActivatedRoute } from '@angular/router';
 import { NgClass, NgFor, CommonModule } from '@angular/common';
@@ -24,6 +24,8 @@ export class ProductDetailsComponent implements OnInit {
   error: string | null = null;
   responsiveOptions: any[] =[];
   imageDetails: any[] = [];
+  activeImageIndex: number = 0;
+  showLightbox: boolean = false;
   
   // For add to cart functionality
   selectedQuantity: number = 1;
@@ -71,23 +73,24 @@ export class ProductDetailsComponent implements OnInit {
     this.apiService.getItemById(id).subscribe({
       next: (item: Item) => {
         this.itemDetails = item;
+        const imageUrls: string[] = [];
+        const appendImage = (value?: string) => {
+          if (value && !imageUrls.includes(value)) {
+            imageUrls.push(value);
+          }
+        };
+
+        appendImage(item.imageCover);
         if (item.images && item.images.length > 0) {
-          // Remove duplicates by filtering unique image URLs
-          const uniqueImages = item.images.filter((img: any, index: number, self: any[]) => 
-            index === self.findIndex((t: any) => t.imageUrl === img.imageUrl)
-          );
-          this.imageDetails = uniqueImages.map((img: any) => ({
-            itemImageSrc: img.imageUrl,
-            thumbnailImageSrc: img.imageUrl,
-            alt: item.name
-          }));
-        } else if (item.imageCover) {
-          this.imageDetails = [{
-            itemImageSrc: item.imageCover,
-            thumbnailImageSrc: item.imageCover,
-            alt: item.name
-          }];
+          item.images.forEach((img: any) => appendImage(img?.imageUrl ?? img));
         }
+
+        this.imageDetails = imageUrls.map((url) => ({
+          itemImageSrc: url,
+          thumbnailImageSrc: url,
+          alt: item.name
+        }));
+        this.activeImageIndex = 0;
         this.loading = false;
       },
       error: (err: any) => {
@@ -168,6 +171,45 @@ export class ProductDetailsComponent implements OnInit {
 
   isInStock(): boolean {
     return !!(this.itemDetails?.stockQuantity && this.itemDetails.stockQuantity > 0);
+  }
+
+  onGallerySlide(event: any): void {
+    this.activeImageIndex = event?.to ?? 0;
+  }
+
+  openLightbox(index: number): void {
+    if (!this.imageDetails.length) return;
+    this.activeImageIndex = index;
+    this.showLightbox = true;
+    document.body.style.overflow = 'hidden';
+  }
+
+  closeLightbox(): void {
+    this.showLightbox = false;
+    document.body.style.overflow = '';
+  }
+
+  nextLightbox(): void {
+    if (!this.imageDetails.length) return;
+    this.activeImageIndex = (this.activeImageIndex + 1) % this.imageDetails.length;
+  }
+
+  prevLightbox(): void {
+    if (!this.imageDetails.length) return;
+    this.activeImageIndex = (this.activeImageIndex - 1 + this.imageDetails.length) % this.imageDetails.length;
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onKeyDown(event: KeyboardEvent): void {
+    if (!this.showLightbox) return;
+
+    if (event.key === 'Escape') {
+      this.closeLightbox();
+    } else if (event.key === 'ArrowRight') {
+      this.nextLightbox();
+    } else if (event.key === 'ArrowLeft') {
+      this.prevLightbox();
+    }
   }
 
 }

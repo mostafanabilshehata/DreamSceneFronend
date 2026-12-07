@@ -24,9 +24,9 @@
       <tbody>
         <tr *ngFor="let item of items">
           <td>
-            <img [src]="item.imageCover" [alt]="item.name" class="item-image" 
-                 (click)="item.imageCover && openFullScreenImage(item.imageCover)" 
-                 [style.cursor]="item.imageCover ? 'pointer' : 'default'">
+            <img [src]="getItemCover(item)" [alt]="item.name" class="item-image"
+                 (click)="getItemCover(item) && openFullScreenImage(getItemCover(item))"
+                 [style.cursor]="getItemCover(item) ? 'pointer' : 'default'">
           </td>
           <td>{{ item.name }}</td>
           <td>Category ID: {{ item.categoryId }} / Subcategory ID: {{ item.subcategoryId }}</td>
@@ -72,14 +72,26 @@
       </div>
 
       <div class="form-group">
-        <label>Item Image</label>
-        <input type="file" (change)="onNewItemImageSelect($event)" accept="image/*" class="file-input">
-        <div *ngIf="newItemImagePreview" class="image-preview-thumbnail" (click)="openFullScreenImage(newItemImagePreview)">
-          <img [src]="newItemImagePreview" alt="Preview">
-          <span class="preview-hint">Click to view full size</span>
+        <label>Item Photos</label>
+        <input type="file" (change)="onNewImagesSelect($event)" accept="image/*" multiple class="file-input">
+        <small>Upload one or more photos. The first photo is used as the cover.</small>
+        <div class="image-url-row">
+          <input type="text" [(ngModel)]="newImageUrl" name="newImageUrl" placeholder="Or paste an image URL">
+          <button type="button" class="btn-small btn-edit" (click)="addNewImageUrl()">Add</button>
         </div>
-        <small>Or enter image URL:</small>
-        <input type="text" [(ngModel)]="newItem.imageCover" name="imageCover" placeholder="https://example.com/image.jpg">
+        <div *ngIf="uploadingImage" class="uploading-hint">Uploading photos...</div>
+        <div *ngIf="newItemImages.length" class="gallery-grid">
+          <div *ngFor="let img of newItemImages; let i = index" class="gallery-tile" [class.is-cover]="i === 0">
+            <img [src]="img" alt="Item photo preview" (click)="openFullScreenImage(img)">
+            <span class="cover-badge" *ngIf="i === 0">Cover</span>
+            <div class="tile-actions">
+              <button type="button" title="Move left" (click)="moveNewImage(i, -1)" [disabled]="i === 0">&#8592;</button>
+              <button type="button" title="Move right" (click)="moveNewImage(i, 1)" [disabled]="i === newItemImages.length - 1">&#8594;</button>
+              <button type="button" title="Make cover" (click)="setNewCover(i)" [disabled]="i === 0">&#9733;</button>
+              <button type="button" class="danger" title="Remove" (click)="removeNewImage(i)">&times;</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="form-group">
@@ -163,14 +175,26 @@
       </div>
 
       <div class="form-group">
-        <label>Item Image</label>
-        <input type="file" (change)="onEditItemImageSelect($event)" accept="image/*" class="file-input">
-        <div *ngIf="editItemImagePreview" class="image-preview-thumbnail" (click)="openFullScreenImage(editItemImagePreview)">
-          <img [src]="editItemImagePreview" alt="Preview">
-          <span class="preview-hint">Click to view full size</span>
+        <label>Item Photos</label>
+        <input type="file" (change)="onEditImagesSelect($event)" accept="image/*" multiple class="file-input">
+        <small>Upload one or more photos. The first photo is used as the cover.</small>
+        <div class="image-url-row">
+          <input type="text" [(ngModel)]="editImageUrl" name="editImageUrl" placeholder="Or paste an image URL">
+          <button type="button" class="btn-small btn-edit" (click)="addEditImageUrl()">Add</button>
         </div>
-        <small>Or enter image URL:</small>
-        <input type="text" [(ngModel)]="editItem.imageCover" name="editImageCover" placeholder="https://example.com/image.jpg">
+        <div *ngIf="uploadingImage" class="uploading-hint">Uploading photos...</div>
+        <div *ngIf="editItemImages.length" class="gallery-grid">
+          <div *ngFor="let img of editItemImages; let i = index" class="gallery-tile" [class.is-cover]="i === 0">
+            <img [src]="img" alt="Item photo preview" (click)="openFullScreenImage(img)">
+            <span class="cover-badge" *ngIf="i === 0">Cover</span>
+            <div class="tile-actions">
+              <button type="button" title="Move left" (click)="moveEditImage(i, -1)" [disabled]="i === 0">&#8592;</button>
+              <button type="button" title="Move right" (click)="moveEditImage(i, 1)" [disabled]="i === editItemImages.length - 1">&#8594;</button>
+              <button type="button" title="Make cover" (click)="setEditCover(i)" [disabled]="i === 0">&#9733;</button>
+              <button type="button" class="danger" title="Remove" (click)="removeEditImage(i)">&times;</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="form-group">

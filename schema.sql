@@ -105,6 +105,17 @@ CREATE TABLE IF NOT EXISTS verification_codes (
   verified   BOOLEAN      NOT NULL DEFAULT FALSE
 );
 
+CREATE TABLE IF NOT EXISTS videos (
+  id            BIGSERIAL    PRIMARY KEY,
+  title         VARCHAR(255) NOT NULL,
+  description   VARCHAR(2000),
+  video_url     TEXT         NOT NULL,
+  thumbnail_url TEXT,
+  display_order INTEGER      NOT NULL DEFAULT 0,
+  is_active     BOOLEAN      NOT NULL DEFAULT TRUE,
+  created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
 -- ─── Indexes for common lookups ───────────────────────────────────────────────
 CREATE INDEX IF NOT EXISTS idx_products_category    ON products(category_id);
 CREATE INDEX IF NOT EXISTS idx_products_subcategory ON products(subcategory_id);

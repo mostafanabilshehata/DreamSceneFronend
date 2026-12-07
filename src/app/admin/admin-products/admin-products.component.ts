@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../services/api.service';
 import { ImageUploadService } from '../../services/image-upload.service';
 import { AlertService } from '../../services/alert.service';
@@ -25,14 +26,14 @@ export class AdminProductsComponent implements OnInit {
   // Cache for subcategories by category id
   subcategoriesMap: { [categoryId: number]: Subcategory[] } = {};
   loadingSubcategories: boolean = false;
-  
-  // Image upload states
-  newItemImagePreview: string = '';
-  newItemImageFile: File | null = null;
-  editItemImagePreview: string = '';
-  editItemImageFile: File | null = null;
-  
-  newItem = {
+
+  // Item photo gallery
+  newItemImages: string[] = [];
+  editItemImages: string[] = [];
+  newImageUrl: string = '';
+  editImageUrl: string = '';
+
+  newItem: any = {
     name: '',
     description: '',
     salePrice: 0,
@@ -42,6 +43,7 @@ export class AdminProductsComponent implements OnInit {
     categoryId: 0,
     subcategoryId: 0,
     imageCover: '',
+    images: [],
     rating: 0
   };
 
@@ -94,23 +96,24 @@ export class AdminProductsComponent implements OnInit {
       categoryId: 0,
       subcategoryId: 0,
       imageCover: '',
+      images: [],
       rating: 0
     };
-    this.newItemImagePreview = '';
-    this.newItemImageFile = null;
+    this.newItemImages = [];
+    this.newImageUrl = '';
     this.showAddModal = true;
   }
 
   openEditItemModal(item: Item): void {
-    this.editItem = { 
+    this.editItem = {
       ...item,
       categoryId: Number(item.categoryId),
       subcategoryId: Number(item.subcategoryId)
     };
-    
-    this.editItemImagePreview = item.imageCover || '';
-    this.editItemImageFile = null;
-    
+
+    this.editItemImages = this.toImageUrls(item);
+    this.editImageUrl = '';
+
     // Load subcategories first, then show modal
     if (this.editItem.categoryId && this.editItem.categoryId > 0) {
       this.loadSubcategoriesForCategory(this.editItem.categoryId, () => {
@@ -119,6 +122,32 @@ export class AdminProductsComponent implements OnInit {
     } else {
       this.showEditModal = true;
     }
+  }
+
+  getItemCover(item: Item): string {
+    const firstImage: any = item.images && item.images.length ? item.images[0] : null;
+    const firstUrl = typeof firstImage === 'string' ? firstImage : firstImage?.imageUrl;
+    return item.imageCover || firstUrl || '';
+  }
+
+  private toImageUrls(item: Item): string[] {
+    const urls: string[] = [];
+    const append = (value: any) => {
+      const url = typeof value === 'string' ? value : value?.imageUrl;
+      if (url && !urls.includes(url)) {
+        urls.push(url);
+      }
+    };
+
+    // The cover is treated as the first photo so saving the form preserves it.
+    if (item.imageCover) {
+      append(item.imageCover);
+    }
+    if (item.images && item.images.length) {
+      item.images.forEach((image: any) => append(image));
+    }
+
+    return urls;
   }
 
   onCategoryChange(categoryId: number, isEdit: boolean = false): void {
@@ -159,24 +188,117 @@ export class AdminProductsComponent implements OnInit {
     });
   }
 
-  async onNewItemImageSelect(event: any): Promise<void> {
+  private validateImage(file: File): boolean {
+    if (!file.type.startsWith('image/')) {
+      this.alertService.error('Invalid File', 'Please select an image file.');
+      return false;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      this.alertService.error('Image Too Large', 'Each image must be less than 5MB.');
+      return false;
+    }
+    return true;
+  }
+
+  async onNewImagesSelect(event: any): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const files: File[] = Array.from(input.files || []);
+    if (!files.length) return;
+
+    this.uploadingImage = true;
     try {
-      const result = await this.imageUploadService.handleImageSelect(event);
-      this.newItemImageFile = result.file;
-      this.newItemImagePreview = result.preview;
+      for (const file of files) {
+        if (!this.validateImage(file)) continue;
+        const response = await firstValueFrom(this.imageUploadService.uploadImage(file));
+        if (response?.imageUrl && !this.newItemImages.includes(response.imageUrl)) {
+          this.newItemImages.push(response.imageUrl);
+        }
+      }
     } catch (error) {
-      this.alertService.error('Image Error', String(error));
+      this.alertService.error('Upload Failed', 'Failed to upload one or more images. Please try again.');
+    } finally {
+      this.uploadingImage = false;
+      input.value = '';
     }
   }
 
-  async onEditItemImageSelect(event: any): Promise<void> {
+  async onEditImagesSelect(event: any): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const files: File[] = Array.from(input.files || []);
+    if (!files.length) return;
+
+    this.uploadingImage = true;
     try {
-      const result = await this.imageUploadService.handleImageSelect(event);
-      this.editItemImageFile = result.file;
-      this.editItemImagePreview = result.preview;
+      for (const file of files) {
+        if (!this.validateImage(file)) continue;
+        const response = await firstValueFrom(this.imageUploadService.uploadImage(file));
+        if (response?.imageUrl && !this.editItemImages.includes(response.imageUrl)) {
+          this.editItemImages.push(response.imageUrl);
+        }
+      }
     } catch (error) {
-      this.alertService.error('Image Error', String(error));
+      this.alertService.error('Upload Failed', 'Failed to upload one or more images. Please try again.');
+    } finally {
+      this.uploadingImage = false;
+      input.value = '';
     }
+  }
+
+  addNewImageUrl(): void {
+    const url = this.newImageUrl.trim();
+    if (!url) return;
+    if (this.newItemImages.includes(url)) {
+      this.alertService.warning('Duplicate Image', 'This image has already been added.');
+      return;
+    }
+    this.newItemImages.push(url);
+    this.newImageUrl = '';
+  }
+
+  addEditImageUrl(): void {
+    const url = this.editImageUrl.trim();
+    if (!url) return;
+    if (this.editItemImages.includes(url)) {
+      this.alertService.warning('Duplicate Image', 'This image has already been added.');
+      return;
+    }
+    this.editItemImages.push(url);
+    this.editImageUrl = '';
+  }
+
+  removeNewImage(index: number): void {
+    this.newItemImages.splice(index, 1);
+  }
+
+  removeEditImage(index: number): void {
+    this.editItemImages.splice(index, 1);
+  }
+
+  moveNewImage(index: number, direction: number): void {
+    this.swapImage(this.newItemImages, index, index + direction);
+  }
+
+  moveEditImage(index: number, direction: number): void {
+    this.swapImage(this.editItemImages, index, index + direction);
+  }
+
+  setNewCover(index: number): void {
+    this.moveToFront(this.newItemImages, index);
+  }
+
+  setEditCover(index: number): void {
+    this.moveToFront(this.editItemImages, index);
+  }
+
+  private swapImage(list: string[], from: number, to: number): void {
+    if (to < 0 || to >= list.length || from === to) return;
+    [list[from], list[to]] = [list[to], list[from]];
+  }
+
+  private moveToFront(list: string[], index: number): void {
+    if (index <= 0 || index >= list.length) return;
+    const [url] = list.splice(index, 1);
+    list.unshift(url);
   }
 
   openFullScreenImage(imageUrl: string): void {
@@ -190,42 +312,34 @@ export class AdminProductsComponent implements OnInit {
   }
 
   async saveItem(): Promise<void> {
-    // Upload image if selected
-    if (this.newItemImageFile) {
-      this.uploadingImage = true;
-      try {
-        const response = await this.imageUploadService.uploadImage(this.newItemImageFile).toPromise();
-        this.newItem.imageCover = response!.imageUrl;
-      } catch (error) {
-        console.error('Error uploading image:', error);
-        this.alertService.error('Upload Failed', 'Failed to upload image. Please try again.');
-        this.uploadingImage = false;
-        return;
-      }
-      this.uploadingImage = false;
-    }
-    
-    this.apiService.createItem(this.newItem).subscribe({
+    const payload = {
+      ...this.newItem,
+      imageCover: this.newItemImages[0] || '',
+      images: [...this.newItemImages]
+    };
+
+    this.apiService.createItem(payload as any).subscribe({
       next: (item) => {
         console.log('Item created successfully:', item);
         this.alertService.success('Item Created', 'Item has been created successfully!');
         this.showAddModal = false;
         this.loadItems();
         // Reset form
-        this.newItem = { 
-          name: '', 
-          description: '', 
-          salePrice: 0, 
-          rentPrice: 0, 
-          availability: 'SALE' as 'SALE' | 'RENT' | 'BOTH', 
-          stockQuantity: 0, 
-          categoryId: 0, 
-          subcategoryId: 0, 
-          imageCover: '', 
-          rating: 0 
+        this.newItem = {
+          name: '',
+          description: '',
+          salePrice: 0,
+          rentPrice: 0,
+          availability: 'SALE' as 'SALE' | 'RENT' | 'BOTH',
+          stockQuantity: 0,
+          categoryId: 0,
+          subcategoryId: 0,
+          imageCover: '',
+          images: [],
+          rating: 0
         };
-        this.newItemImagePreview = '';
-        this.newItemImageFile = null;
+        this.newItemImages = [];
+        this.newImageUrl = '';
       },
       error: (error) => {
         console.error('Error creating item:', error);
@@ -235,30 +349,21 @@ export class AdminProductsComponent implements OnInit {
   }
 
   async updateItem(): Promise<void> {
-    // Upload image if selected
-    if (this.editItemImageFile) {
-      this.uploadingImage = true;
-      try {
-        const response = await this.imageUploadService.uploadImage(this.editItemImageFile).toPromise();
-        this.editItem.imageCover = response!.imageUrl;
-      } catch (error) {
-        console.error('Error uploading image:', error);
-        this.alertService.error('Upload Failed', 'Failed to upload image. Please try again.');
-        this.uploadingImage = false;
-        return;
-      }
-      this.uploadingImage = false;
-    }
-    
-    this.apiService.updateItem(this.editItem.id!, this.editItem).subscribe({
+    const payload = {
+      ...this.editItem,
+      imageCover: this.editItemImages[0] || '',
+      images: [...this.editItemImages]
+    };
+
+    this.apiService.updateItem(this.editItem.id!, payload as any).subscribe({
       next: (item) => {
         console.log('Item updated successfully:', item);
         this.alertService.success('Item Updated', 'Item has been updated successfully!');
         this.showEditModal = false;
         this.loadItems();
         // Reset edit state
-        this.editItemImagePreview = '';
-        this.editItemImageFile = null;
+        this.editItemImages = [];
+        this.editImageUrl = '';
       },
       error: (error) => {
         console.error('Error updating item:', error);

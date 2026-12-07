@@ -1,0 +1,222 @@
+<div class="admin-videos-container">
+  <div class="header">
+    <div>
+      <h2>Videos Management</h2>
+      <p class="subtitle">Manage the videos shown in the homepage slider.</p>
+    </div>
+    <button class="btn-primary" (click)="openAddModal()">+ Add Video</button>
+  </div>
+
+  <div *ngIf="loading" class="loading">Loading videos...</div>
+
+  <div *ngIf="!loading" class="videos-table">
+    <table *ngIf="videos.length">
+      <thead>
+        <tr>
+          <th>Preview</th>
+          <th>Title</th>
+          <th>Source</th>
+          <th>Order</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let video of videos; let i = index">
+          <td>
+            <div class="thumb-wrap">
+              <img *ngIf="getThumbnail(video)" [src]="getThumbnail(video)" [alt]="video.title">
+              <div *ngIf="!getThumbnail(video)" class="thumb-placeholder">
+                <i class="fas fa-video"></i>
+              </div>
+            </div>
+          </td>
+          <td>
+            <strong>{{ video.title }}</strong>
+            <div class="video-description" *ngIf="video.description">{{ video.description }}</div>
+          </td>
+          <td>
+            <span class="source-badge" [class.youtube]="isYouTube(video.videoUrl)">
+              {{ isYouTube(video.videoUrl) ? 'YouTube' : 'Video file' }}
+            </span>
+          </td>
+          <td>{{ video.displayOrder }}</td>
+          <td>
+            <span class="status-badge" [class.active]="video.active" [class.inactive]="!video.active">
+              {{ video.active ? 'Visible' : 'Hidden' }}
+            </span>
+          </td>
+          <td>
+            <div class="action-buttons">
+              <button class="btn-small btn-move" title="Move up" (click)="moveVideo(i, -1)" [disabled]="i === 0">&#8593;</button>
+              <button class="btn-small btn-move" title="Move down" (click)="moveVideo(i, 1)" [disabled]="i === videos.length - 1">&#8595;</button>
+              <button class="btn-small btn-toggle" (click)="toggleActive(video)">
+                {{ video.active ? 'Hide' : 'Show' }}
+              </button>
+              <button class="btn-small btn-edit" (click)="openEditModal(video)">Edit</button>
+              <button class="btn-small btn-delete" (click)="deleteVideo(video)">Delete</button>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div *ngIf="videos.length === 0" class="no-data">
+      No videos yet. Click "Add Video" to populate the homepage slider.
+    </div>
+  </div>
+</div>
+
+<!-- Add Video Modal -->
+<div *ngIf="showAddModal" class="modal-overlay" (click)="closeAddModal()">
+  <div class="modal-content" (click)="$event.stopPropagation()">
+    <h3>Add Video</h3>
+    <form (ngSubmit)="saveVideo()">
+      <div class="form-group">
+        <label>Video Title *</label>
+        <input type="text" [(ngModel)]="newVideo.title" name="newTitle" required placeholder="e.g., Wedding Decor Highlights">
+      </div>
+
+      <div class="form-group">
+        <label>Video File</label>
+        <div class="image-upload-section">
+          <input type="file" #newVideoInput (change)="onVideoSelect($event, false)" accept="video/*" style="display: none">
+          <button type="button" class="btn-secondary" (click)="newVideoInput.click()" [disabled]="saving">
+            {{ newVideoFile ? 'Change Video' : 'Select Video' }}
+          </button>
+          <span class="file-name" *ngIf="newVideoFile">{{ newVideoFile.name }}</span>
+        </div>
+        <div *ngIf="newVideoPreview" class="video-preview">
+          <video [src]="newVideoPreview" controls playsinline></video>
+        </div>
+        <small>The video is uploaded when you save. Max size 100MB. If the upload fails, paste a YouTube or direct MP4 link below.</small>
+      </div>
+
+      <div class="form-group">
+        <label>Or Video URL *</label>
+        <input type="text" [(ngModel)]="newVideo.videoUrl" name="newVideoUrl" placeholder="YouTube link or direct .mp4 URL">
+        <small>Supports YouTube links and direct video URLs (MP4, WebM).</small>
+      </div>
+
+      <div class="form-group">
+        <label>Thumbnail Image</label>
+        <div class="image-upload-section">
+          <input type="file" #newThumbInput (change)="onThumbnailSelect($event, false)" accept="image/*" style="display: none">
+          <button type="button" class="btn-secondary" (click)="newThumbInput.click()" [disabled]="saving">
+            {{ newThumbnailPreview ? 'Change Thumbnail' : 'Select Thumbnail' }}
+          </button>
+          <div *ngIf="newThumbnailPreview" class="image-preview">
+            <img [src]="newThumbnailPreview" alt="Thumbnail preview">
+            <button type="button" class="btn-remove" (click)="clearNewThumbnail()">&times;</button>
+          </div>
+        </div>
+        <small>Optional. If omitted, a YouTube thumbnail is used automatically when possible.</small>
+      </div>
+
+      <div class="form-group">
+        <label>Description</label>
+        <textarea [(ngModel)]="newVideo.description" name="newDescription" rows="3" placeholder="Short description shown under the video title"></textarea>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Display Order</label>
+          <input type="number" [(ngModel)]="newVideo.displayOrder" name="newOrder" min="0">
+        </div>
+        <div class="form-group checkbox-group">
+          <label class="checkbox-label">
+            <input type="checkbox" [(ngModel)]="newVideo.active" name="newActive">
+            Show on homepage
+          </label>
+        </div>
+      </div>
+
+      <div *ngIf="uploadingVideo || uploadingThumbnail" class="uploading">
+        {{ uploadingVideo ? 'Uploading video...' : 'Uploading thumbnail...' }}
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" (click)="closeAddModal()">Cancel</button>
+        <button type="submit" class="btn-primary" [disabled]="saving">
+          {{ saving ? 'Saving...' : 'Save Video' }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Video Modal -->
+<div *ngIf="showEditModal" class="modal-overlay" (click)="closeEditModal()">
+  <div class="modal-content" (click)="$event.stopPropagation()">
+    <h3>Edit Video</h3>
+    <form (ngSubmit)="updateVideo()">
+      <div class="form-group">
+        <label>Video Title *</label>
+        <input type="text" [(ngModel)]="editVideo.title" name="editTitle" required>
+      </div>
+
+      <div class="form-group">
+        <label>Video File</label>
+        <div class="image-upload-section">
+          <input type="file" #editVideoInput (change)="onVideoSelect($event, true)" accept="video/*" style="display: none">
+          <button type="button" class="btn-secondary" (click)="editVideoInput.click()" [disabled]="saving">
+            {{ editVideoFile ? 'Change Video' : 'Replace Video' }}
+          </button>
+          <span class="file-name" *ngIf="editVideoFile">{{ editVideoFile.name }}</span>
+        </div>
+        <div *ngIf="editVideoPreview" class="video-preview">
+          <video [src]="editVideoPreview" controls playsinline></video>
+        </div>
+        <small>Leave empty to keep the current video.</small>
+      </div>
+
+      <div class="form-group">
+        <label>Or Video URL *</label>
+        <input type="text" [(ngModel)]="editVideo.videoUrl" name="editVideoUrl" placeholder="YouTube link or direct .mp4 URL">
+      </div>
+
+      <div class="form-group">
+        <label>Thumbnail Image</label>
+        <div class="image-upload-section">
+          <input type="file" #editThumbInput (change)="onThumbnailSelect($event, true)" accept="image/*" style="display: none">
+          <button type="button" class="btn-secondary" (click)="editThumbInput.click()" [disabled]="saving">
+            {{ editThumbnailPreview ? 'Change Thumbnail' : 'Select Thumbnail' }}
+          </button>
+          <div *ngIf="editThumbnailPreview" class="image-preview">
+            <img [src]="editThumbnailPreview" alt="Thumbnail preview">
+            <button type="button" class="btn-remove" (click)="clearEditThumbnail()">&times;</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Description</label>
+        <textarea [(ngModel)]="editVideo.description" name="editDescription" rows="3"></textarea>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Display Order</label>
+          <input type="number" [(ngModel)]="editVideo.displayOrder" name="editOrder" min="0">
+        </div>
+        <div class="form-group checkbox-group">
+          <label class="checkbox-label">
+            <input type="checkbox" [(ngModel)]="editVideo.active" name="editActive">
+            Show on homepage
+          </label>
+        </div>
+      </div>
+
+      <div *ngIf="uploadingVideo || uploadingThumbnail" class="uploading">
+        {{ uploadingVideo ? 'Uploading video...' : 'Uploading thumbnail...' }}
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" (click)="closeEditModal()">Cancel</button>
+        <button type="submit" class="btn-primary" [disabled]="saving">
+          {{ saving ? 'Saving...' : 'Update Video' }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

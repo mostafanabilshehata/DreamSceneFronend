@@ -25,6 +25,20 @@ export class ImageUploadService {
       .pipe(map((response) => ({ imageUrl: response.secure_url as string })));
   }
 
+  uploadVideo(file: File): Observable<{ videoUrl: string }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('upload_preset', environment.cloudinaryUploadPreset);
+    formData.append('folder', 'dreamscene/videos');
+
+    return this.http
+      .post<any>(
+        `https://api.cloudinary.com/v1_1/${environment.cloudinaryCloudName}/video/upload`,
+        formData
+      )
+      .pipe(map((response) => ({ videoUrl: response.secure_url as string })));
+  }
+
   handleImageSelect(event: any): Promise<{ file: File; preview: string }> {
     return new Promise((resolve, reject) => {
       const file: File = event.target.files[0];

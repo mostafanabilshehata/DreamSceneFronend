@@ -84,4 +84,77 @@
   </div>
   </section>
 
+<!-- Videos Section -->
+<section class="videos-section" *ngIf="!loadingVideos && videos.length">
+  <div class="container">
+    <div class="text-center mb-5">
+      <h2 class="section-title">Our Videos</h2>
+      <div class="divider"></div>
+      <p class="videos-subtitle">A closer look at the moments and spaces we bring to life.</p>
+    </div>
+
+    <div class="videos-carousel" (mouseenter)="pauseVideos()" (mouseleave)="resumeVideos()">
+      <div class="videos-viewport">
+        <div class="videos-track" [style.transform]="getVideosTransform()">
+          <article *ngFor="let video of videos; let i = index"
+                   class="video-card"
+                   [class.is-active]="i === activeVideoIndex"
+                   [style.width.%]="100 / visibleVideoCount()">
+            <div class="video-card-inner">
+              <div class="video-thumb" (click)="openVideoModal(video)">
+                <img *ngIf="getVideoThumbnail(video)" [src]="getVideoThumbnail(video)" [alt]="video.title" loading="lazy">
+                <div *ngIf="!getVideoThumbnail(video)" class="video-thumb-fallback">
+                  <i class="fas fa-video"></i>
+                </div>
+                <span class="video-chip">
+                  <i class="fas" [ngClass]="isYouTube(video.videoUrl) ? 'fa-youtube' : 'fa-video'"></i>
+                  {{ isYouTube(video.videoUrl) ? 'YouTube' : 'Video' }}
+                </span>
+                <span class="video-play"><i class="fas fa-play"></i></span>
+              </div>
+              <div class="video-card-body">
+                <h3>{{ video.title }}</h3>
+                <p *ngIf="video.description">{{ video.description }}</p>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <button *ngIf="videos.length > visibleVideoCount()" class="video-nav left" (click)="prevVideo()" aria-label="Previous videos">&#8249;</button>
+      <button *ngIf="videos.length > visibleVideoCount()" class="video-nav right" (click)="nextVideo()" aria-label="Next videos">&#8250;</button>
+    </div>
+
+    <div class="videos-dots" *ngIf="videos.length > visibleVideoCount()">
+      <span *ngFor="let dot of videoDots()"
+            class="dot"
+            [class.active-dot]="dot === activeVideoIndex"
+            (click)="goToVideo(dot)"></span>
+    </div>
+  </div>
+</section>
+
+<!-- Video Lightbox -->
+<div *ngIf="showVideoModal && activeVideo" class="video-modal" (click)="closeVideoModal()">
+  <div class="video-modal-content" (click)="$event.stopPropagation()">
+    <button class="video-modal-close" (click)="closeVideoModal()" aria-label="Close">&times;</button>
+    <div class="video-modal-player">
+      <iframe *ngIf="isYouTube(activeVideo.videoUrl) && safeVideoUrl"
+              [src]="safeVideoUrl"
+              title="{{ activeVideo.title }}"
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+              allowfullscreen></iframe>
+      <video *ngIf="!isYouTube(activeVideo.videoUrl)"
+             [src]="activeVideo.videoUrl"
+             controls
+             autoplay
+             playsinline></video>
+    </div>
+    <div class="video-modal-body">
+      <h3>{{ activeVideo.title }}</h3>
+      <p *ngIf="activeVideo.description">{{ activeVideo.description }}</p>
+    </div>
+  </div>
+</div>
+
 <!-- Footer handled by app component -->

@@ -2,32 +2,37 @@
 <div class="row align-items-center justify-content-between m-auto">
 <div class="col-md-6">
       
-          <!-- Bootstrap Carousel -->
-          <div id="productGallery" class="carousel slide" data-bs-ride="true" data-bs-interval="3000" data-bs-touch="true" style="max-width: 660px;">
+          <!-- Product gallery -->
+          <div id="productGallery" class="carousel slide gallery-carousel" data-bs-ride="carousel" data-bs-interval="5000" data-bs-touch="true"
+               (slid.bs.carousel)="onGallerySlide($event)">
             <div class="carousel-inner">
               <div *ngFor="let item of imageDetails; let i = index" 
                    class="carousel-item" 
                    [class.active]="i === 0">
-                <img [src]="item.itemImageSrc" class="d-block w-100" [alt]="item.alt" style="width: 100%; display: block;">
+                <img [src]="item.itemImageSrc" class="d-block w-100 gallery-main-image" [alt]="item.alt"
+                     (click)="openLightbox(i)" title="Click to enlarge">
+                <div class="gallery-zoom-hint" *ngIf="imageDetails.length">
+                  <i class="fas fa-expand"></i> Click to enlarge
+                </div>
               </div>
             </div>
-            <button class="carousel-control-prev" type="button" data-bs-target="#productGallery" data-bs-slide="prev">
+            <button *ngIf="imageDetails.length > 1" class="carousel-control-prev" type="button" data-bs-target="#productGallery" data-bs-slide="prev">
               <span class="carousel-control-prev-icon" aria-hidden="true"></span>
               <span class="visually-hidden">Previous</span>
             </button>
-            <button class="carousel-control-next" type="button" data-bs-target="#productGallery" data-bs-slide="next">
+            <button *ngIf="imageDetails.length > 1" class="carousel-control-next" type="button" data-bs-target="#productGallery" data-bs-slide="next">
               <span class="carousel-control-next-icon" aria-hidden="true"></span>
               <span class="visually-hidden">Next</span>
             </button>
             <!-- Thumbnails -->
-            <div class="d-flex justify-content-center mt-2 flex-wrap" *ngIf="imageDetails.length > 1">
-              <div *ngFor="let item of imageDetails; let i = index" class="p-1">
-                <img [src]="item.thumbnailImageSrc" [alt]="item.alt" 
-                     style="width: 80px; height: 80px; object-fit: cover; cursor: pointer;" 
-                     class="img-thumbnail"
-                     data-bs-target="#productGallery" 
-                     [attr.data-bs-slide-to]="i">
-              </div>
+            <div class="gallery-thumbs" *ngIf="imageDetails.length > 1">
+              <button *ngFor="let item of imageDetails; let i = index" type="button" class="gallery-thumb"
+                      [class.active]="i === activeImageIndex"
+                      data-bs-target="#productGallery"
+                      [attr.data-bs-slide-to]="i"
+                      [attr.aria-label]="'View image ' + (i + 1)">
+                <img [src]="item.thumbnailImageSrc" [alt]="item.alt">
+              </button>
             </div>
           </div>
 </div>
@@ -229,5 +234,18 @@
     </div>
  </div>
 </div>
+</div>
+
+<!-- Full-screen gallery lightbox -->
+<div *ngIf="showLightbox" class="gallery-lightbox" (click)="closeLightbox()">
+  <button class="gallery-lb-close" (click)="closeLightbox(); $event.stopPropagation()" aria-label="Close">&times;</button>
+  <button *ngIf="imageDetails.length > 1" class="gallery-lb-nav prev" (click)="prevLightbox(); $event.stopPropagation()" aria-label="Previous">&#8249;</button>
+  <img class="gallery-lb-image" [src]="imageDetails[activeImageIndex]?.itemImageSrc"
+       [alt]="imageDetails[activeImageIndex]?.alt || itemDetails?.name"
+       (click)="$event.stopPropagation()">
+  <button *ngIf="imageDetails.length > 1" class="gallery-lb-nav next" (click)="nextLightbox(); $event.stopPropagation()" aria-label="Next">&#8250;</button>
+  <div class="gallery-lb-counter" *ngIf="imageDetails.length > 1">
+    {{ activeImageIndex + 1 }} / {{ imageDetails.length }}
+  </div>
 </div>
 </div>

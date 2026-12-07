@@ -37,6 +37,17 @@ export interface ItemImage {
   itemId: number;
 }
 
+export interface Video {
+  id: number;
+  title: string;
+  description?: string;
+  videoUrl: string;
+  thumbnailUrl?: string;
+  displayOrder?: number;
+  active?: boolean;
+  createdAt?: Date;
+}
+
 export interface Partner {
   id: number;
   title: string;

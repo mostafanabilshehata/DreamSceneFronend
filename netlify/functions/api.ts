@@ -52,6 +52,30 @@ app.use((req, _res, next) => {
 const getDb = () => neon(process.env.DATABASE_URL!);
 const jwtSecret = () => process.env.JWT_SECRET || 'change-me-in-production';
 
+// Lazily make sure the videos table exists (safe to call on every cold start)
+let videosTableReady: Promise<unknown> | null = null;
+function ensureVideosTable() {
+  if (!videosTableReady) {
+    const sql = getDb();
+    videosTableReady = sql`
+      CREATE TABLE IF NOT EXISTS videos (
+        id BIGSERIAL PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        description VARCHAR(2000),
+        video_url TEXT NOT NULL,
+        thumbnail_url TEXT,
+        display_order INTEGER NOT NULL DEFAULT 0,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `.catch((err) => {
+      videosTableReady = null;
+      throw err;
+    });
+  }
+  return videosTableReady;
+}
+
 function requireAdmin(req: Request, res: Response, next: NextFunction) {
   const auth = req.headers['authorization'];
   if (!auth?.startsWith('Bearer ')) {
@@ -373,7 +397,7 @@ app.get('/api/products/search', async (req, res) => {
         p.category_id AS "categoryId", p.subcategory_id AS "subcategoryId",
         c.name AS "categoryName", s.name AS "subcategoryName",
         COALESCE(
-          json_agg(json_build_object('id', pi.id, 'imageUrl', pi.image_url, 'itemId', pi.product_id))
+          json_agg(json_build_object('id', pi.id, 'imageUrl', pi.image_url, 'itemId', pi.product_id) ORDER BY pi.id)
           FILTER (WHERE pi.id IS NOT NULL), '[]'
         ) AS images
       FROM products p
@@ -406,7 +430,7 @@ app.get('/api/products', async (req, res) => {
         p.category_id AS "categoryId", p.subcategory_id AS "subcategoryId",
         c.name AS "categoryName", s.name AS "subcategoryName",
         COALESCE(
-          json_agg(json_build_object('id', pi.id, 'imageUrl', pi.image_url, 'itemId', pi.product_id))
+          json_agg(json_build_object('id', pi.id, 'imageUrl', pi.image_url, 'itemId', pi.product_id) ORDER BY pi.id)
           FILTER (WHERE pi.id IS NOT NULL), '[]'
         ) AS images
       FROM products p
@@ -438,7 +462,7 @@ app.get('/api/products/:id', async (req, res) => {
         p.category_id AS "categoryId", p.subcategory_id AS "subcategoryId",
         c.name AS "categoryName", s.name AS "subcategoryName",
         COALESCE(
-          json_agg(json_build_object('id', pi.id, 'imageUrl', pi.image_url, 'itemId', pi.product_id))
+          json_agg(json_build_object('id', pi.id, 'imageUrl', pi.image_url, 'itemId', pi.product_id) ORDER BY pi.id)
           FILTER (WHERE pi.id IS NOT NULL), '[]'
         ) AS images
       FROM products p
@@ -457,19 +481,30 @@ app.get('/api/products/:id', async (req, res) => {
 
 app.post('/api/admin/products', requireAdmin, async (req, res) => {
   try {
-    const { name, description, salePrice, rentPrice, availability, imageCover, rating, stockQuantity, categoryId, subcategoryId } = req.body || {};
+    const { name, description, salePrice, rentPrice, availability, imageCover, images, rating, stockQuantity, categoryId, subcategoryId } = req.body || {};
     if (!name || !availability || !categoryId || !subcategoryId) {
       return fail(res, 400, 'name, availability, categoryId and subcategoryId are required');
     }
     const sql = getDb();
+    const imageList: string[] = Array.isArray(images)
+      ? Array.from(new Set(images.filter((u: any) => typeof u === 'string' && u.trim()).map((u: string) => u.trim())))
+      : [];
+    const cover = imageCover || imageList[0] || null;
     const rows = await sql`
       INSERT INTO products (name, description, sale_price, rent_price, availability, image_cover, rating, stock_quantity, category_id, subcategory_id)
-      VALUES (${name}, ${description ?? null}, ${salePrice ?? null}, ${rentPrice ?? null}, ${availability}, ${imageCover ?? null}, ${rating ?? 0}, ${stockQuantity ?? 0}, ${categoryId}, ${subcategoryId})
+      VALUES (${name}, ${description ?? null}, ${salePrice ?? null}, ${rentPrice ?? null}, ${availability}, ${cover}, ${rating ?? 0}, ${stockQuantity ?? 0}, ${categoryId}, ${subcategoryId})
       RETURNING id, name, description, sale_price AS "salePrice", rent_price AS "rentPrice",
         availability, image_cover AS "imageCover", rating, stock_quantity AS "stockQuantity",
         created_at AS "createdAt", category_id AS "categoryId", subcategory_id AS "subcategoryId"
     `;
-    return ok(res, 'Product created successfully', rows[0]);
+    const product = rows[0];
+    for (const url of imageList) {
+      await sql`INSERT INTO product_images (product_id, image_url) VALUES (${product.id}, ${url})`;
+    }
+    return ok(res, 'Product created successfully', {
+      ...product,
+      images: imageList.map((url, index) => ({ id: null, imageUrl: url, itemId: product.id, position: index })),
+    });
   } catch (e: any) {
     return fail(res, 500, e.message);
   }
@@ -477,8 +512,15 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
 
 app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
   try {
-    const { name, description, salePrice, rentPrice, availability, imageCover, rating, stockQuantity, categoryId, subcategoryId } = req.body || {};
+    const { name, description, salePrice, rentPrice, availability, imageCover, images, rating, stockQuantity, categoryId, subcategoryId } = req.body || {};
     const sql = getDb();
+    const imageList: string[] | null = Array.isArray(images)
+      ? Array.from(new Set(images.filter((u: any) => typeof u === 'string' && u.trim()).map((u: string) => u.trim())))
+      : null;
+    const coverProvided = imageList !== null || typeof imageCover === 'string';
+    const cover = imageList !== null
+      ? (imageList[0] ?? null)
+      : (typeof imageCover === 'string' && imageCover.trim() ? imageCover.trim() : null);
     const rows = await sql`
       UPDATE products SET
         name = COALESCE(${name ?? null}, name),
@@ -486,7 +528,7 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
         sale_price = COALESCE(${salePrice ?? null}, sale_price),
         rent_price = COALESCE(${rentPrice ?? null}, rent_price),
         availability = COALESCE(${availability ?? null}, availability),
-        image_cover = COALESCE(${imageCover ?? null}, image_cover),
+        image_cover = CASE WHEN ${coverProvided} THEN ${cover} ELSE image_cover END,
         rating = COALESCE(${rating ?? null}, rating),
         stock_quantity = COALESCE(${stockQuantity ?? null}, stock_quantity),
         category_id = COALESCE(${categoryId ?? null}, category_id),
@@ -497,7 +539,18 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
         created_at AS "createdAt", category_id AS "categoryId", subcategory_id AS "subcategoryId"
     `;
     if (!rows[0]) return fail(res, 404, 'Product not found');
-    return ok(res, 'Product updated successfully', rows[0]);
+    if (imageList !== null) {
+      await sql`DELETE FROM product_images WHERE product_id = ${req.params.id}`;
+      for (const url of imageList) {
+        await sql`INSERT INTO product_images (product_id, image_url) VALUES (${req.params.id}, ${url})`;
+      }
+    }
+    return ok(res, 'Product updated successfully', {
+      ...rows[0],
+      ...(imageList !== null
+        ? { images: imageList.map((url, index) => ({ id: null, imageUrl: url, itemId: rows[0].id, position: index })) }
+        : {}),
+    });
   } catch (e: any) {
     return fail(res, 500, e.message);
   }
@@ -897,6 +950,102 @@ app.delete('/api/admin/special-orders/:id', requireAdmin, async (req, res) => {
     const sql = getDb();
     await sql`DELETE FROM special_orders WHERE id = ${req.params.id}`;
     return ok(res, 'Special order deleted successfully', null);
+  } catch (e: any) {
+    return fail(res, 500, e.message);
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// VIDEOS  (homepage slider)
+// ═══════════════════════════════════════════════════════════════════════════════
+app.get('/api/videos', async (req, res) => {
+  try {
+    await ensureVideosTable();
+    const sql = getDb();
+    const activeOnly = String(req.query.active) === 'true';
+    const rows = activeOnly
+      ? await sql`
+          SELECT id, title, description, video_url AS "videoUrl", thumbnail_url AS "thumbnailUrl",
+            display_order AS "displayOrder", is_active AS "active", created_at AS "createdAt"
+          FROM videos WHERE is_active = TRUE
+          ORDER BY display_order ASC, id ASC
+        `
+      : await sql`
+          SELECT id, title, description, video_url AS "videoUrl", thumbnail_url AS "thumbnailUrl",
+            display_order AS "displayOrder", is_active AS "active", created_at AS "createdAt"
+          FROM videos
+          ORDER BY display_order ASC, id ASC
+        `;
+    return ok(res, 'Videos retrieved successfully', rows);
+  } catch (e: any) {
+    return fail(res, 500, e.message);
+  }
+});
+
+app.get('/api/videos/:id', async (req, res) => {
+  try {
+    await ensureVideosTable();
+    const sql = getDb();
+    const rows = await sql`
+      SELECT id, title, description, video_url AS "videoUrl", thumbnail_url AS "thumbnailUrl",
+        display_order AS "displayOrder", is_active AS "active", created_at AS "createdAt"
+      FROM videos WHERE id = ${req.params.id}
+    `;
+    if (!rows[0]) return fail(res, 404, 'Video not found');
+    return ok(res, 'Video retrieved successfully', rows[0]);
+  } catch (e: any) {
+    return fail(res, 500, e.message);
+  }
+});
+
+app.post('/api/admin/videos', requireAdmin, async (req, res) => {
+  try {
+    await ensureVideosTable();
+    const { title, description, videoUrl, thumbnailUrl, displayOrder, active } = req.body || {};
+    if (!title || !videoUrl) return fail(res, 400, 'title and videoUrl are required');
+    const sql = getDb();
+    const rows = await sql`
+      INSERT INTO videos (title, description, video_url, thumbnail_url, display_order, is_active)
+      VALUES (${title}, ${description ?? null}, ${videoUrl}, ${thumbnailUrl ?? null}, ${displayOrder ?? 0}, ${active !== false})
+      RETURNING id, title, description, video_url AS "videoUrl", thumbnail_url AS "thumbnailUrl",
+        display_order AS "displayOrder", is_active AS "active", created_at AS "createdAt"
+    `;
+    return ok(res, 'Video created successfully', rows[0]);
+  } catch (e: any) {
+    return fail(res, 500, e.message);
+  }
+});
+
+app.put('/api/admin/videos/:id', requireAdmin, async (req, res) => {
+  try {
+    await ensureVideosTable();
+    const { title, description, videoUrl, thumbnailUrl, displayOrder, active } = req.body || {};
+    const sql = getDb();
+    const rows = await sql`
+      UPDATE videos SET
+        title = COALESCE(${title ?? null}, title),
+        description = COALESCE(${description ?? null}, description),
+        video_url = COALESCE(${videoUrl ?? null}, video_url),
+        thumbnail_url = COALESCE(${thumbnailUrl ?? null}, thumbnail_url),
+        display_order = COALESCE(${displayOrder ?? null}, display_order),
+        is_active = COALESCE(${active ?? null}, is_active)
+      WHERE id = ${req.params.id}
+      RETURNING id, title, description, video_url AS "videoUrl", thumbnail_url AS "thumbnailUrl",
+        display_order AS "displayOrder", is_active AS "active", created_at AS "createdAt"
+    `;
+    if (!rows[0]) return fail(res, 404, 'Video not found');
+    return ok(res, 'Video updated successfully', rows[0]);
+  } catch (e: any) {
+    return fail(res, 500, e.message);
+  }
+});
+
+app.delete('/api/admin/videos/:id', requireAdmin, async (req, res) => {
+  try {
+    await ensureVideosTable();
+    const sql = getDb();
+    await sql`DELETE FROM videos WHERE id = ${req.params.id}`;
+    return ok(res, 'Video deleted successfully', null);
   } catch (e: any) {
     return fail(res, 500, e.message);
   }

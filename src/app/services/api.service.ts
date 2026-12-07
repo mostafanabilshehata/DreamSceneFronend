@@ -14,7 +14,8 @@ import {
   LoginResponse,
   ApiResponse,
   SpecialOrder,
-  SpecialOrderRequest
+  SpecialOrderRequest,
+  Video
 } from '../models/api.models';
 
 @Injectable({
@@ -269,6 +270,41 @@ export class ApiService {
   deleteItem(id: number): Observable<void> {
     return this.http.delete<ApiResponse<void>>(
       `${this.apiUrl}/admin/products/${id}`,
+      { headers: this.getHeaders() }
+    ).pipe(map(() => undefined));
+  }
+
+  // Videos
+  getVideos(activeOnly: boolean = true): Observable<Video[]> {
+    return this.http.get<ApiResponse<Video[]>>(`${this.apiUrl}/videos`, {
+      params: { active: String(activeOnly) }
+    }).pipe(map(response => response.data || []));
+  }
+
+  getVideoById(id: number): Observable<Video> {
+    return this.http.get<ApiResponse<Video>>(`${this.apiUrl}/videos/${id}`)
+      .pipe(map(response => response.data!));
+  }
+
+  createVideo(video: Partial<Video>): Observable<Video> {
+    return this.http.post<ApiResponse<Video>>(
+      `${this.apiUrl}/admin/videos`,
+      video,
+      { headers: this.getHeaders() }
+    ).pipe(map(response => response.data!));
+  }
+
+  updateVideo(id: number, video: Partial<Video>): Observable<Video> {
+    return this.http.put<ApiResponse<Video>>(
+      `${this.apiUrl}/admin/videos/${id}`,
+      video,
+      { headers: this.getHeaders() }
+    ).pipe(map(response => response.data!));
+  }
+
+  deleteVideo(id: number): Observable<void> {
+    return this.http.delete<ApiResponse<void>>(
+      `${this.apiUrl}/admin/videos/${id}`,
       { headers: this.getHeaders() }
     ).pipe(map(() => undefined));
   }

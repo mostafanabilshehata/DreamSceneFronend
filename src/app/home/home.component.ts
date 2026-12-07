@@ -2,10 +2,11 @@ import { Component, OnInit,HostListener, CUSTOM_ELEMENTS_SCHEMA } from '@angular
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { HttpClientModule } from '@angular/common/http';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ProductsService } from '../services/products.service';
 import { CartService } from '../services/cart.service';
 import { ApiService } from '../services/api.service';
-import { Partner } from '../models/api.models';
+import { Partner, Video } from '../models/api.models';
 import { AnimateOnScrollDirective } from '../animate-on-scroll.directive';
 
 @Component({
@@ -36,7 +37,16 @@ heroImages = [
   cards: Partner[] = [];
   loadingPartners: boolean = true;
 
-  constructor(private apiService: ApiService) {}
+  // Homepage videos slider
+  videos: Video[] = [];
+  loadingVideos: boolean = true;
+  activeVideoIndex: number = 0;
+  videoIntervalId: any;
+  showVideoModal: boolean = false;
+  activeVideo: Video | null = null;
+  safeVideoUrl: SafeResourceUrl | null = null;
+
+  constructor(private apiService: ApiService, private sanitizer: DomSanitizer) {}
   
   // pauseCarousel() {
   //   this.autoplayInterval = 0; // stops autoplay
@@ -54,6 +64,7 @@ heroImages = [
 
   ngOnInit() {
     this.loadPartners();
+    this.loadVideos();
     this.initializeCarousel();
   }
 
@@ -143,6 +154,141 @@ heroImages = [
     });
   }
 
+  loadVideos(): void {
+    this.loadingVideos = true;
+    this.apiService.getVideos(true).subscribe({
+      next: (videos) => {
+        this.videos = videos || [];
+        this.activeVideoIndex = 0;
+        this.loadingVideos = false;
+
+        if (this.videos.length > this.visibleVideoCount()) {
+          this.startVideoAutoSlide();
+        }
+      },
+      error: (err) => {
+        console.error('Error loading videos:', err);
+        this.videos = [];
+        this.loadingVideos = false;
+      }
+    });
+  }
+
+  visibleVideoCount(): number {
+    if (this.screenWidth < 700) return 1;
+    if (this.screenWidth < 1100) return 2;
+    return 3;
+  }
+
+  maxVideoIndex(): number {
+    return Math.max(0, this.videos.length - this.visibleVideoCount());
+  }
+
+  videoDots(): number[] {
+    return Array.from({ length: this.maxVideoIndex() + 1 }, (_, i) => i);
+  }
+
+  clampVideoIndex(): void {
+    const max = this.maxVideoIndex();
+    if (this.activeVideoIndex > max) {
+      this.activeVideoIndex = max;
+    }
+  }
+
+  getVideosTransform(): string {
+    const step = 100 / this.visibleVideoCount();
+    return `translateX(-${this.activeVideoIndex * step}%)`;
+  }
+
+  startVideoAutoSlide(): void {
+    this.clearVideoAutoSlide();
+    this.videoIntervalId = setInterval(() => {
+      if (this.showVideoModal) return;
+      this.nextVideo();
+    }, 6000);
+  }
+
+  clearVideoAutoSlide(): void {
+    if (this.videoIntervalId) {
+      clearInterval(this.videoIntervalId);
+      this.videoIntervalId = null;
+    }
+  }
+
+  pauseVideos(): void {
+    this.clearVideoAutoSlide();
+  }
+
+  resumeVideos(): void {
+    if (!this.videoIntervalId && this.videos.length > this.visibleVideoCount()) {
+      this.startVideoAutoSlide();
+    }
+  }
+
+  nextVideo(): void {
+    const max = this.maxVideoIndex();
+    if (max <= 0) return;
+    this.activeVideoIndex = this.activeVideoIndex >= max ? 0 : this.activeVideoIndex + 1;
+  }
+
+  prevVideo(): void {
+    const max = this.maxVideoIndex();
+    if (max <= 0) return;
+    this.activeVideoIndex = this.activeVideoIndex <= 0 ? max : this.activeVideoIndex - 1;
+  }
+
+  goToVideo(index: number): void {
+    this.activeVideoIndex = Math.min(Math.max(index, 0), this.maxVideoIndex());
+  }
+
+  getVideoThumbnail(video: Video): string {
+    if (video.thumbnailUrl) return video.thumbnailUrl;
+    const id = this.getYouTubeId(video.videoUrl);
+    return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : '';
+  }
+
+  isYouTube(url: string): boolean {
+    return /youtu\.?be/i.test(url || '');
+  }
+
+  private getYouTubeId(url: string): string | null {
+    if (!url) return null;
+    const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+    return match ? match[1] : null;
+  }
+
+  getYouTubeEmbedUrl(url: string): string {
+    const id = this.getYouTubeId(url);
+    return id
+      ? `https://www.youtube.com/embed/${id}?autoplay=1&rel=0&modestbranding=1`
+      : url;
+  }
+
+  openVideoModal(video: Video): void {
+    this.activeVideo = video;
+    this.showVideoModal = true;
+    this.safeVideoUrl = this.isYouTube(video.videoUrl)
+      ? this.sanitizer.bypassSecurityTrustResourceUrl(this.getYouTubeEmbedUrl(video.videoUrl))
+      : null;
+    this.pauseVideos();
+    document.body.style.overflow = 'hidden';
+  }
+
+  closeVideoModal(): void {
+    this.showVideoModal = false;
+    this.activeVideo = null;
+    this.safeVideoUrl = null;
+    document.body.style.overflow = '';
+    this.resumeVideos();
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && this.showVideoModal) {
+      this.closeVideoModal();
+    }
+  }
+
   enablePartnersSwipe(): void {
     setTimeout(() => {
       const partnersContainer = document.querySelector('.card-container') as HTMLElement;
@@ -186,11 +332,14 @@ heroImages = [
 
   ngOnDestroy() {
       this.clearAutoSlide();
+      this.clearVideoAutoSlide();
+      document.body.style.overflow = '';
     }
     
     @HostListener('window:resize', [])
     onResize() {
       this.screenWidth = window.innerWidth;
+      this.clampVideoIndex();
     }
   
     startAutoSlide() {

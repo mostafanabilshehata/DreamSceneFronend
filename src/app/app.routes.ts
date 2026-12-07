@@ -22,6 +22,7 @@ import { AdminHomeComponent } from './admin/admin-home/admin-home.component';
 import { AdminCategoriesComponent } from './admin/admin-categories/admin-categories.component';
 import { AdminProductsComponent } from './admin/admin-products/admin-products.component';
 import { AdminPartnersComponent } from './admin/admin-partners/admin-partners.component';
+import { AdminVideosComponent } from './admin/admin-videos/admin-videos.component';
 import { AdminOrdersComponent } from './admin/admin-orders/admin-orders.component';
 import { AdminSpecialOrdersComponent } from './admin/admin-special-orders/admin-special-orders.component';
 import { SpecialOrderComponent } from './special-order/special-order.component';
@@ -66,6 +67,7 @@ export const routes: Routes = [
             { path: 'categories', component: AdminCategoriesComponent },
             { path: 'items', component: AdminProductsComponent },
             { path: 'partners', component: AdminPartnersComponent },
+            { path: 'videos', component: AdminVideosComponent },
             { path: 'orders', component: AdminOrdersComponent },
             { path: 'special-orders', component: AdminSpecialOrdersComponent }
         ]
