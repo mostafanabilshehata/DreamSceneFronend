@@ -95,15 +95,22 @@
 
     <div class="videos-carousel" (mouseenter)="pauseVideos()" (mouseleave)="resumeVideos()">
       <div class="videos-viewport">
-        <div class="videos-track" [style.transform]="getVideosTransform()">
+        <div class="videos-track" [class.is-centered]="videos.length <= visibleVideoCount()" [style.transform]="getVideosTransform()">
           <article *ngFor="let video of videos; let i = index"
                    class="video-card"
                    [class.is-active]="i === activeVideoIndex"
-                   [style.width.%]="100 / visibleVideoCount()">
+                   [style.width.%]="getVideoCardWidth()">
             <div class="video-card-inner">
               <div class="video-thumb" (click)="openVideoModal(video)">
                 <img *ngIf="getVideoThumbnail(video)" [src]="getVideoThumbnail(video)" [alt]="video.title" loading="lazy">
-                <div *ngIf="!getVideoThumbnail(video)" class="video-thumb-fallback">
+                <video *ngIf="!getVideoThumbnail(video) && !isYouTube(video.videoUrl)"
+                       class="video-thumb-video"
+                       [src]="video.videoUrl"
+                       muted
+                       playsinline
+                       preload="metadata"
+                       (loadedmetadata)="onVideoThumbMetadata($event)"></video>
+                <div *ngIf="!getVideoThumbnail(video) && isYouTube(video.videoUrl)" class="video-thumb-fallback">
                   <i class="fas fa-video"></i>
                 </div>
                 <span class="video-chip">
@@ -115,6 +122,7 @@
               <div class="video-card-body">
                 <h3>{{ video.title }}</h3>
                 <p *ngIf="video.description">{{ video.description }}</p>
+                <span class="video-watch">Watch Video <i class="fas fa-arrow-right"></i></span>
               </div>
             </div>
           </article>
@@ -146,6 +154,7 @@
               allowfullscreen></iframe>
       <video *ngIf="!isYouTube(activeVideo.videoUrl)"
              [src]="activeVideo.videoUrl"
+             [attr.poster]="getVideoThumbnail(activeVideo) || null"
              controls
              autoplay
              playsinline></video>

@@ -7,6 +7,7 @@ import { ProductsService } from '../services/products.service';
 import { CartService } from '../services/cart.service';
 import { ApiService } from '../services/api.service';
 import { Partner, Video } from '../models/api.models';
+import { getVideoThumbnailUrl, getYouTubeId } from '../services/video-thumbnail.util';
 import { AnimateOnScrollDirective } from '../animate-on-scroll.directive';
 
 @Component({
@@ -200,6 +201,29 @@ heroImages = [
     return `translateX(-${this.activeVideoIndex * step}%)`;
   }
 
+  getVideoCardWidth(): number {
+    // A single video becomes a centred feature card instead of a
+    // small card sitting in the left third of the section.
+    if (this.videos.length === 1) {
+      if (this.screenWidth < 700) return 100;
+      if (this.screenWidth < 1100) return 80;
+      return 66;
+    }
+    return 100 / this.visibleVideoCount();
+  }
+
+  onVideoThumbMetadata(event: Event): void {
+    const video = event.target as HTMLVideoElement;
+    const target = Number.isFinite(video.duration) && video.duration > 0
+      ? Math.min(1, video.duration / 4)
+      : 0;
+    try {
+      video.currentTime = target;
+    } catch {
+      // The browser displays the first frame once metadata is loaded.
+    }
+  }
+
   startVideoAutoSlide(): void {
     this.clearVideoAutoSlide();
     this.videoIntervalId = setInterval(() => {
@@ -242,9 +266,7 @@ heroImages = [
   }
 
   getVideoThumbnail(video: Video): string {
-    if (video.thumbnailUrl) return video.thumbnailUrl;
-    const id = this.getYouTubeId(video.videoUrl);
-    return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : '';
+    return getVideoThumbnailUrl(video.videoUrl, video.thumbnailUrl);
   }
 
   isYouTube(url: string): boolean {
@@ -252,9 +274,7 @@ heroImages = [
   }
 
   private getYouTubeId(url: string): string | null {
-    if (!url) return null;
-    const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
-    return match ? match[1] : null;
+    return getYouTubeId(url);
   }
 
   getYouTubeEmbedUrl(url: string): string {

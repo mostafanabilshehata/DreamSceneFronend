@@ -6,6 +6,7 @@ import { ApiService } from '../../services/api.service';
 import { ImageUploadService } from '../../services/image-upload.service';
 import { AlertService } from '../../services/alert.service';
 import { Video } from '../../models/api.models';
+import { getVideoThumbnailUrl } from '../../services/video-thumbnail.util';
 
 @Component({
   selector: 'app-admin-videos',
@@ -97,7 +98,7 @@ export class AdminVideosComponent implements OnInit {
     this.editVideoFile = null;
     this.editThumbnailFile = null;
     this.editVideoPreview = '';
-    this.editThumbnailPreview = video.thumbnailUrl || '';
+    this.editThumbnailPreview = video.thumbnailUrl || getVideoThumbnailUrl(video.videoUrl);
     this.showEditModal = true;
   }
 
@@ -176,6 +177,20 @@ export class AdminVideosComponent implements OnInit {
     this.editVideo.thumbnailUrl = '';
   }
 
+  private showVideoError(title: string, err: any, fallback: string): void {
+    const status = err?.status;
+    const message: string = err?.error?.message || fallback;
+    console.error(`${title}:`, err);
+    if (status === 401 || status === 403) {
+      this.alertService.error(
+        'Session Expired',
+        'Your admin session is no longer valid. Please log out, log in again, and retry.'
+      );
+      return;
+    }
+    this.alertService.error(title, message);
+  }
+
   async saveVideo(): Promise<void> {
     if (!this.newVideo.title.trim()) {
       this.alertService.warning('Missing Title', 'Please enter a title for the video.');
@@ -222,11 +237,10 @@ export class AdminVideosComponent implements OnInit {
           this.closeAddModal();
         },
         error: (err) => {
-          console.error('Error creating video:', err);
-          this.alertService.error('Creation Failed', 'Failed to add the video.');
           this.saving = false;
           this.uploadingVideo = false;
           this.uploadingThumbnail = false;
+          this.showVideoError('Creation Failed', err, 'Failed to add the video.');
         }
       });
     } catch (error) {
@@ -287,11 +301,10 @@ export class AdminVideosComponent implements OnInit {
           this.closeEditModal();
         },
         error: (err) => {
-          console.error('Error updating video:', err);
-          this.alertService.error('Update Failed', 'Failed to update the video.');
           this.saving = false;
           this.uploadingVideo = false;
           this.uploadingThumbnail = false;
+          this.showVideoError('Update Failed', err, 'Failed to update the video.');
         }
       });
     } catch (error) {
@@ -315,8 +328,7 @@ export class AdminVideosComponent implements OnInit {
         this.loadVideos();
       },
       error: (err) => {
-        console.error('Error deleting video:', err);
-        this.alertService.error('Deletion Failed', 'Failed to delete the video.');
+        this.showVideoError('Deletion Failed', err, 'Failed to delete the video.');
       }
     });
   }
@@ -326,8 +338,7 @@ export class AdminVideosComponent implements OnInit {
     this.apiService.updateVideo(video.id, payload).subscribe({
       next: () => this.loadVideos(),
       error: (err) => {
-        console.error('Error toggling video:', err);
-        this.alertService.error('Update Failed', 'Could not change the video visibility.');
+        this.showVideoError('Update Failed', err, 'Could not change the video visibility.');
       }
     });
   }
@@ -347,26 +358,17 @@ export class AdminVideosComponent implements OnInit {
     forkJoin(updates).subscribe({
       next: () => this.loadVideos(),
       error: (err) => {
-        console.error('Error reordering videos:', err);
-        this.alertService.error('Reorder Failed', 'Could not save the new video order.');
+        this.showVideoError('Reorder Failed', err, 'Could not save the new video order.');
         this.loadVideos();
       }
     });
   }
 
   getThumbnail(video: Video): string {
-    if (video.thumbnailUrl) return video.thumbnailUrl;
-    const id = this.getYouTubeId(video.videoUrl);
-    return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : '';
+    return getVideoThumbnailUrl(video.videoUrl, video.thumbnailUrl);
   }
 
   isYouTube(url: string): boolean {
     return /youtu\.?be/i.test(url || '');
-  }
-
-  private getYouTubeId(url: string): string | null {
-    if (!url) return null;
-    const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
-    return match ? match[1] : null;
   }
 }
