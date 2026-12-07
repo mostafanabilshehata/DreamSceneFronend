@@ -201,17 +201,6 @@ heroImages = [
     return `translateX(-${this.activeVideoIndex * step}%)`;
   }
 
-  getVideoCardWidth(): number {
-    // A single video becomes a centred feature card instead of a
-    // small card sitting in the left third of the section.
-    if (this.videos.length === 1) {
-      if (this.screenWidth < 700) return 100;
-      if (this.screenWidth < 1100) return 80;
-      return 66;
-    }
-    return 100 / this.visibleVideoCount();
-  }
-
   onVideoThumbMetadata(event: Event): void {
     const video = event.target as HTMLVideoElement;
     const target = Number.isFinite(video.duration) && video.duration > 0

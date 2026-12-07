@@ -99,7 +99,7 @@
           <article *ngFor="let video of videos; let i = index"
                    class="video-card"
                    [class.is-active]="i === activeVideoIndex"
-                   [style.width.%]="getVideoCardWidth()">
+                   [style.width.%]="100 / visibleVideoCount()">
             <div class="video-card-inner">
               <div class="video-thumb" (click)="openVideoModal(video)">
                 <img *ngIf="getVideoThumbnail(video)" [src]="getVideoThumbnail(video)" [alt]="video.title" loading="lazy">
